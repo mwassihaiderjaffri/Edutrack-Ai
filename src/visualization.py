@@ -1,315 +1,212 @@
 """
 Visualization module for SmartStudentML
-Generates charts and graphs for academic analysis
+Generates terminal-based charts and graphs for academic analysis
 """
 import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 import numpy as np
-from pathlib import Path
-from typing import Optional, Tuple
-from datetime import datetime
-
-import config
+from typing import Optional, List
+try:
+    import plotext as plt
+except ImportError:
+    plt = None
 
 
 class Visualizer:
-    """Generates visualizations for academic data"""
+    """Generates terminal-based visualizations for academic data"""
     
     def __init__(self, dataframe: pd.DataFrame):
         self.df = dataframe
-        
-        # Set style
-        try:
-            plt.style.use(config.PLOT_STYLE)
-        except:
-            plt.style.use('default')
-        
-        sns.set_palette(config.PLOT_COLOR_PALETTE)
-        
-        # Create output directory
-        config.create_directories()
+        if plt is None:
+            print("Warning: plotext not installed. Install with: pip install plotext")
     
-    def _save_figure(self, filename: str) -> Tuple[bool, str, Optional[Path]]:
-        """
-        Save current figure to file
+    def plot_cgpa_distribution(self):
+        """Plot CGPA distribution histogram in terminal"""
+        if plt is None or 'Current_CGPA' not in self.df.columns:
+            return
         
-        Args:
-            filename: Base filename for the chart
+        cgpa_data = self.df['Current_CGPA'].dropna()
         
-        Returns:
-            Tuple of (success: bool, message: str, filepath: Optional[Path])
-        """
-        try:
-            timestamp = datetime.now().strftime(config.TIMESTAMP_FORMAT)
-            filepath = config.VISUALIZATIONS_DIR / f"{filename}_{timestamp}.png"
-            
-            plt.tight_layout()
-            plt.savefig(filepath, dpi=config.FIGURE_DPI, bbox_inches='tight')
-            plt.close()
-            
-            return True, f"Chart saved to {filepath}", filepath
-        
-        except Exception as e:
-            plt.close()
-            return False, f"Error saving chart: {str(e)}", None
+        plt.clf()
+        plt.hist(cgpa_data.tolist(), bins=20)
+        plt.title("CGPA Distribution")
+        plt.xlabel("CGPA")
+        plt.ylabel("Number of Students")
+        plt.show()
     
-    def plot_department_cgpa(self) -> Tuple[bool, str, Optional[Path]]:
-        """
-        Plot average CGPA by department
+    def plot_attendance_distribution(self):
+        """Plot attendance distribution histogram in terminal"""
+        if plt is None or 'Attendance_Percentage' not in self.df.columns:
+            return
         
-        Returns:
-            Tuple of (success: bool, message: str, filepath: Optional[Path])
-        """
-        try:
-            if 'Department' not in self.df.columns or 'Current_CGPA' not in self.df.columns:
-                return False, "Required columns not found", None
-            
-            dept_cgpa = self.df.groupby('Department')['Current_CGPA'].mean().sort_values(ascending=False)
-            
-            fig, ax = plt.subplots(figsize=config.FIGURE_SIZE)
-            dept_cgpa.plot(kind='bar', ax=ax, color=sns.color_palette(config.PLOT_COLOR_PALETTE, len(dept_cgpa)))
-            
-            ax.set_title('Average CGPA by Department', fontsize=16, fontweight='bold')
-            ax.set_xlabel('Department', fontsize=12)
-            ax.set_ylabel('Average CGPA', fontsize=12)
-            ax.set_ylim(0, 4.0)
-            ax.grid(axis='y', alpha=0.3)
-            
-            # Add value labels on bars
-            for container in ax.containers:
-                ax.bar_label(container, fmt='%.2f', padding=3)
-            
-            plt.xticks(rotation=45, ha='right')
-            
-            return self._save_figure('department_cgpa')
+        attendance_data = self.df['Attendance_Percentage'].dropna()
         
-        except Exception as e:
-            plt.close()
-            return False, f"Error creating department CGPA chart: {str(e)}", None
+        plt.clf()
+        plt.hist(attendance_data.tolist(), bins=20)
+        plt.title("Attendance Distribution")
+        plt.xlabel("Attendance (%)")
+        plt.ylabel("Number of Students")
+        plt.show()
     
-    def plot_attendance_vs_cgpa(self) -> Tuple[bool, str, Optional[Path]]:
-        """
-        Plot attendance percentage vs CGPA (scatter plot)
+    def plot_score_comparison(self):
+        """Plot comparison of academic scores as grouped bars"""
+        if plt is None:
+            return
         
-        Returns:
-            Tuple of (success: bool, message: str, filepath: Optional[Path])
-        """
-        try:
-            if 'Attendance_Percentage' not in self.df.columns or 'Current_CGPA' not in self.df.columns:
-                return False, "Required columns not found", None
-            
-            fig, ax = plt.subplots(figsize=config.FIGURE_SIZE)
-            
-            # Scatter plot
-            scatter = ax.scatter(
-                self.df['Attendance_Percentage'],
-                self.df['Current_CGPA'],
-                alpha=0.6,
-                s=50,
-                c=self.df['Current_CGPA'],
-                cmap='viridis'
-            )
-            
-            # Add trend line
-            z = np.polyfit(self.df['Attendance_Percentage'], self.df['Current_CGPA'], 1)
-            p = np.poly1d(z)
-            ax.plot(self.df['Attendance_Percentage'], p(self.df['Attendance_Percentage']), 
-                   "r--", alpha=0.8, linewidth=2, label=f'Trend Line')
-            
-            ax.set_title('Attendance vs CGPA Relationship', fontsize=16, fontweight='bold')
-            ax.set_xlabel('Attendance Percentage (%)', fontsize=12)
-            ax.set_ylabel('Current CGPA', fontsize=12)
-            ax.set_xlim(0, 100)
-            ax.set_ylim(0, 4.0)
-            ax.grid(True, alpha=0.3)
-            ax.legend()
-            
-            # Add colorbar
-            cbar = plt.colorbar(scatter, ax=ax)
-            cbar.set_label('CGPA', fontsize=10)
-            
-            # Add correlation coefficient
-            corr = self.df['Attendance_Percentage'].corr(self.df['Current_CGPA'])
-            ax.text(0.05, 0.95, f'Correlation: {corr:.3f}', 
-                   transform=ax.transAxes, fontsize=12,
-                   verticalalignment='top',
-                   bbox=dict(boxstyle='round', facecolor='wheat', alpha=0.5))
-            
-            return self._save_figure('attendance_vs_cgpa')
+        score_columns = ['Assignment_Score', 'Quiz_Score', 'Assessment_Score', 
+                        'Midterm_Score', 'Final_Score']
+        available_scores = [col for col in score_columns if col in self.df.columns]
         
-        except Exception as e:
-            plt.close()
-            return False, f"Error creating attendance vs CGPA chart: {str(e)}", None
+        if len(available_scores) == 0:
+            return
+        
+        averages = [self.df[col].mean() for col in available_scores]
+        labels = [col.replace('_Score', '') for col in available_scores]
+        
+        plt.clf()
+        plt.bar(labels, averages)
+        plt.title("Average Academic Scores")
+        plt.xlabel("Score Type")
+        plt.ylabel("Average Score (out of 100)")
+        plt.ylim(0, 100)
+        plt.show()
     
-    def plot_cgpa_distribution(self) -> Tuple[bool, str, Optional[Path]]:
-        """
-        Plot CGPA distribution histogram
+    def plot_department_cgpa(self, dept_stats: dict):
+        """Plot average CGPA by department"""
+        if plt is None or not dept_stats:
+            return
         
-        Returns:
-            Tuple of (success: bool, message: str, filepath: Optional[Path])
-        """
-        try:
-            if 'Current_CGPA' not in self.df.columns:
-                return False, "Current_CGPA column not found", None
-            
-            fig, ax = plt.subplots(figsize=config.FIGURE_SIZE)
-            
-            # Histogram
-            n, bins, patches = ax.hist(
-                self.df['Current_CGPA'],
-                bins=20,
-                edgecolor='black',
-                alpha=0.7,
-                color='skyblue'
-            )
-            
-            # Add mean line
-            mean_cgpa = self.df['Current_CGPA'].mean()
-            ax.axvline(mean_cgpa, color='red', linestyle='dashed', linewidth=2, 
-                      label=f'Mean: {mean_cgpa:.2f}')
-            
-            # Add median line
-            median_cgpa = self.df['Current_CGPA'].median()
-            ax.axvline(median_cgpa, color='green', linestyle='dashed', linewidth=2,
-                      label=f'Median: {median_cgpa:.2f}')
-            
-            ax.set_title('Student CGPA Distribution', fontsize=16, fontweight='bold')
-            ax.set_xlabel('CGPA', fontsize=12)
-            ax.set_ylabel('Number of Students', fontsize=12)
-            ax.set_xlim(0, 4.0)
-            ax.grid(axis='y', alpha=0.3)
-            ax.legend()
-            
-            return self._save_figure('cgpa_distribution')
+        departments = list(dept_stats.keys())
+        cgpa_values = [dept_stats[dept]['avg_cgpa'] for dept in departments]
         
-        except Exception as e:
-            plt.close()
-            return False, f"Error creating CGPA distribution chart: {str(e)}", None
+        plt.clf()
+        plt.bar(departments, cgpa_values)
+        plt.title("Average CGPA by Department")
+        plt.xlabel("Department")
+        plt.ylabel("Average CGPA")
+        plt.ylim(0, 4.0)
+        plt.show()
     
-    def plot_score_comparison(self) -> Tuple[bool, str, Optional[Path]]:
-        """
-        Plot comparison of different academic scores (box plot)
+    def plot_department_attendance(self, dept_stats: dict):
+        """Plot average attendance by department"""
+        if plt is None or not dept_stats:
+            return
         
-        Returns:
-            Tuple of (success: bool, message: str, filepath: Optional[Path])
-        """
-        try:
-            score_columns = ['Assignment_Score', 'Quiz_Score', 'Assessment_Score', 
-                           'Midterm_Score', 'Final_Score']
-            
-            available_scores = [col for col in score_columns if col in self.df.columns]
-            
-            if len(available_scores) == 0:
-                return False, "No score columns found", None
-            
-            fig, ax = plt.subplots(figsize=config.FIGURE_SIZE)
-            
-            # Prepare data for box plot
-            data_to_plot = [self.df[col].dropna() for col in available_scores]
-            labels = [col.replace('_', ' ') for col in available_scores]
-            
-            # Box plot
-            bp = ax.boxplot(data_to_plot, labels=labels, patch_artist=True, 
-                           showmeans=True, meanline=True)
-            
-            # Color boxes
-            colors = sns.color_palette(config.PLOT_COLOR_PALETTE, len(available_scores))
-            for patch, color in zip(bp['boxes'], colors):
-                patch.set_facecolor(color)
-                patch.set_alpha(0.7)
-            
-            ax.set_title('Academic Scores Comparison', fontsize=16, fontweight='bold')
-            ax.set_ylabel('Score (out of 100)', fontsize=12)
-            ax.set_ylim(0, 100)
-            ax.grid(axis='y', alpha=0.3)
-            
-            plt.xticks(rotation=45, ha='right')
-            
-            return self._save_figure('score_comparison')
+        departments = list(dept_stats.keys())
+        attendance_values = [dept_stats[dept]['avg_attendance'] for dept in departments]
         
-        except Exception as e:
-            plt.close()
-            return False, f"Error creating score comparison chart: {str(e)}", None
+        plt.clf()
+        plt.bar(departments, attendance_values)
+        plt.title("Average Attendance by Department")
+        plt.xlabel("Department")
+        plt.ylabel("Average Attendance (%)")
+        plt.ylim(0, 100)
+        plt.show()
     
-    def plot_performance_by_semester(self) -> Tuple[bool, str, Optional[Path]]:
-        """
-        Plot average CGPA by semester
+    def plot_department_scores(self, dept_stats: dict, score_type: str):
+        """Plot average score by department for a specific score type"""
+        if plt is None or not dept_stats:
+            return
         
-        Returns:
-            Tuple of (success: bool, message: str, filepath: Optional[Path])
-        """
-        try:
-            if 'Semester' not in self.df.columns or 'Current_CGPA' not in self.df.columns:
-                return False, "Required columns not found", None
-            
-            semester_cgpa = self.df.groupby('Semester')['Current_CGPA'].mean().sort_index()
-            
-            fig, ax = plt.subplots(figsize=config.FIGURE_SIZE)
-            
-            ax.plot(semester_cgpa.index, semester_cgpa.values, marker='o', 
-                   linewidth=2, markersize=8, color='blue')
-            
-            ax.set_title('Average CGPA by Semester', fontsize=16, fontweight='bold')
-            ax.set_xlabel('Semester', fontsize=12)
-            ax.set_ylabel('Average CGPA', fontsize=12)
-            ax.set_ylim(0, 4.0)
-            ax.grid(True, alpha=0.3)
-            
-            # Add value labels
-            for x, y in zip(semester_cgpa.index, semester_cgpa.values):
-                ax.annotate(f'{y:.2f}', (x, y), textcoords="offset points", 
-                          xytext=(0,10), ha='center', fontsize=9)
-            
-            return self._save_figure('performance_by_semester')
+        # Map score types to keys in dept_stats
+        score_key_map = {
+            'Assignment_Score': 'avg_assignment_score',
+            'Quiz_Score': 'avg_quiz_score',
+            'Assessment_Score': 'avg_assessment_score',
+            'Midterm_Score': 'avg_midterm_score',
+            'Final_Score': 'avg_final_score'
+        }
         
-        except Exception as e:
-            plt.close()
-            return False, f"Error creating semester performance chart: {str(e)}", None
+        if score_type not in score_key_map:
+            return
+        
+        score_key = score_key_map[score_type]
+        departments = list(dept_stats.keys())
+        score_values = [dept_stats[dept].get(score_key, 0) for dept in departments]
+        
+        # Format title
+        title_name = score_type.replace('_', ' ').title()
+        
+        plt.clf()
+        plt.bar(departments, score_values)
+        plt.title(f"Average {title_name} by Department")
+        plt.xlabel("Department")
+        plt.ylabel(f"Average {title_name}")
+        plt.ylim(0, 100)
+        plt.show()
     
-    def generate_all_visualizations(self) -> dict:
-        """
-        Generate all available visualizations
+    def plot_department_student_count(self, dept_stats: dict):
+        """Plot number of students in each department"""
+        if plt is None or not dept_stats:
+            return
         
-        Returns:
-            Dictionary with results for each visualization
-        """
-        results = {}
+        departments = list(dept_stats.keys())
+        counts = [dept_stats[dept]['student_count'] for dept in departments]
         
-        print("Generating visualizations...")
-        print("-" * 70)
+        plt.clf()
+        plt.bar(departments, counts)
+        plt.title("Number of Students by Department")
+        plt.xlabel("Department")
+        plt.ylabel("Number of Students")
+        plt.show()
+    
+    def plot_risk_distribution(self, at_risk_df: pd.DataFrame):
+        """Plot at-risk student distribution by category"""
+        if plt is None or at_risk_df is None or at_risk_df.empty:
+            return
         
-        # Department CGPA
-        success, msg, path = self.plot_department_cgpa()
-        results['department_cgpa'] = {'success': success, 'message': msg, 'path': path}
-        print(f"Department CGPA: {msg}")
+        if 'Risk_Category' not in at_risk_df.columns:
+            return
         
-        # Attendance vs CGPA
-        success, msg, path = self.plot_attendance_vs_cgpa()
-        results['attendance_vs_cgpa'] = {'success': success, 'message': msg, 'path': path}
-        print(f"Attendance vs CGPA: {msg}")
+        risk_counts = at_risk_df['Risk_Category'].value_counts()
         
-        # CGPA Distribution
-        success, msg, path = self.plot_cgpa_distribution()
-        results['cgpa_distribution'] = {'success': success, 'message': msg, 'path': path}
-        print(f"CGPA Distribution: {msg}")
+        # Ensure all categories are present
+        categories = ['High Risk', 'Medium Risk', 'Low Risk']
+        counts = [risk_counts.get(cat, 0) for cat in categories]
         
-        # Score Comparison
-        success, msg, path = self.plot_score_comparison()
-        results['score_comparison'] = {'success': success, 'message': msg, 'path': path}
-        print(f"Score Comparison: {msg}")
+        plt.clf()
+        plt.bar(categories, counts)
+        plt.title("At-Risk Students by Category")
+        plt.xlabel("Risk Category")
+        plt.ylabel("Number of Students")
+        plt.show()
+    
+    def plot_at_risk_comparison(self, at_risk_df: pd.DataFrame):
+        """Plot at-risk vs normal students comparison"""
+        if plt is None:
+            return
         
-        # Performance by Semester
-        success, msg, path = self.plot_performance_by_semester()
-        results['performance_by_semester'] = {'success': success, 'message': msg, 'path': path}
-        print(f"Performance by Semester: {msg}")
+        total_students = len(self.df)
+        at_risk_count = len(at_risk_df) if at_risk_df is not None and not at_risk_df.empty else 0
+        normal_count = total_students - at_risk_count
         
-        print("-" * 70)
+        plt.clf()
+        plt.bar(["Normal", "At-Risk"], [normal_count, at_risk_count])
+        plt.title("At-Risk vs Normal Students")
+        plt.xlabel("Status")
+        plt.ylabel("Number of Students")
+        plt.show()
+    
+    def plot_attendance_vs_cgpa_scatter(self):
+        """Plot attendance vs CGPA scatter plot"""
+        if plt is None or 'Attendance_Percentage' not in self.df.columns or 'Current_CGPA' not in self.df.columns:
+            return
         
-        success_count = sum(1 for r in results.values() if r['success'])
-        print(f"\nGenerated {success_count} out of {len(results)} visualizations successfully")
+        attendance = self.df['Attendance_Percentage'].dropna()
+        cgpa = self.df.loc[attendance.index, 'Current_CGPA'].dropna()
         
-        return results
+        # Align indices
+        common_idx = attendance.index.intersection(cgpa.index)
+        attendance = attendance.loc[common_idx]
+        cgpa = cgpa.loc[common_idx]
+        
+        plt.clf()
+        plt.scatter(attendance.tolist(), cgpa.tolist())
+        plt.title("Attendance vs CGPA")
+        plt.xlabel("Attendance (%)")
+        plt.ylabel("CGPA")
+        plt.ylim(0, 4.0)
+        plt.xlim(0, 100)
+        plt.show()
 
 
 if __name__ == "__main__":
@@ -322,10 +219,11 @@ if __name__ == "__main__":
     success, message, df = load_student_data()
     if success and df is not None:
         visualizer = Visualizer(df)
-        results = visualizer.generate_all_visualizations()
         
-        print("\n" + "=" * 70)
-        print("Visualization Test Complete")
-        print("=" * 70)
+        print("\nTesting CGPA Distribution:")
+        visualizer.plot_cgpa_distribution()
+        
+        print("\nTesting Department CGPA:")
+        visualizer.plot_department_cgpa()
     else:
         print(f"Cannot test visualizer: {message}")

@@ -32,6 +32,8 @@ class MLEngine:
         self.best_model_name = None
         self.X_train = None
         self.X_test = None
+        self.X_train_scaled = None
+        self.X_test_scaled = None
         self.y_train = None
         self.y_test = None
         self.label_encoders = {}
@@ -40,7 +42,7 @@ class MLEngine:
     
     def prepare_data(self) -> Tuple[bool, str]:
         """
-        Prepare data for ML training
+        Prepare data for ML training with feature engineering
         
         Returns:
             Tuple of (success: bool, message: str)
@@ -66,6 +68,44 @@ class MLEngine:
             X = self.df[available_features].copy()
             y = self.df[config.TARGET_VARIABLE].copy()
             
+            # Feature engineering: Add derived features for better prediction
+            # Average of all assessment scores (current semester performance)
+            score_columns = ['Assignment_Score', 'Quiz_Score', 'Assessment_Score', 
+                           'Midterm_Score', 'Final_Score']
+            available_scores = [col for col in score_columns if col in X.columns]
+            if len(available_scores) > 0:
+                X['Average_Score'] = X[available_scores].mean(axis=1)
+                # Weighted average (giving more weight to major exams)
+                if all(col in X.columns for col in ['Midterm_Score', 'Final_Score']):
+                    weights = []
+                    if 'Assignment_Score' in X.columns:
+                        weights.append(0.1)
+                    if 'Quiz_Score' in X.columns:
+                        weights.append(0.1)
+                    if 'Assessment_Score' in X.columns:
+                        weights.append(0.15)
+                    if 'Midterm_Score' in X.columns:
+                        weights.append(0.25)
+                    if 'Final_Score' in X.columns:
+                        weights.append(0.4)
+                    
+                    # Normalize weights
+                    weight_sum = sum(weights)
+                    weights = [w/weight_sum for w in weights]
+                    
+                    weighted_scores = sum(X[col] * w for col, w in zip(available_scores, weights))
+                    X['Weighted_Score'] = weighted_scores
+            
+            # Performance change indicator (difference from previous CGPA in normalized score)
+            if 'Previous_CGPA' in X.columns and 'Average_Score' in X.columns:
+                # Convert CGPA to percentage scale (0-4 -> 0-100)
+                previous_percentage = (X['Previous_CGPA'] / 4.0) * 100
+                X['Performance_Change'] = X['Average_Score'] - previous_percentage
+            
+            # Attendance-Study interaction (students who study more but attend less)
+            if 'Attendance_Percentage' in X.columns and 'Study_Hours_Per_Day' in X.columns:
+                X['Attendance_Study_Ratio'] = X['Attendance_Percentage'] / (X['Study_Hours_Per_Day'] + 1)
+            
             # Handle missing values in features
             for col in X.columns:
                 if X[col].isnull().any():
@@ -89,7 +129,12 @@ class MLEngine:
                 X, y, test_size=config.TEST_SIZE, random_state=config.RANDOM_SEED
             )
             
-            return True, f"Data prepared successfully: {len(self.X_train)} training samples, {len(self.X_test)} test samples"
+            # Standardize features (important for some models)
+            self.scaler = StandardScaler()
+            self.X_train_scaled = self.scaler.fit_transform(self.X_train)
+            self.X_test_scaled = self.scaler.transform(self.X_test)
+            
+            return True, f"Data prepared successfully: {len(self.X_train)} training samples, {len(self.X_test)} test samples, {len(self.feature_columns)} features"
         
         except Exception as e:
             return False, f"Error preparing data: {str(e)}"
@@ -105,26 +150,49 @@ class MLEngine:
             if self.X_train is None or self.y_train is None:
                 return False, "Data not prepared. Call prepare_data() first."
             
-            # Initialize models
+            # Initialize models with improved hyperparameters
             self.models = {
                 'DummyRegressor': DummyRegressor(strategy='mean'),
                 'LinearRegression': LinearRegression(),
-                'DecisionTreeRegressor': DecisionTreeRegressor(random_state=config.RANDOM_SEED, max_depth=10),
+                'DecisionTreeRegressor': DecisionTreeRegressor(
+                    random_state=config.RANDOM_SEED, 
+                    max_depth=10,
+                    min_samples_split=10,
+                    min_samples_leaf=5
+                ),
                 'RandomForestRegressor': RandomForestRegressor(
-                    n_estimators=100, random_state=config.RANDOM_SEED, max_depth=15, n_jobs=-1
+                    n_estimators=200, 
+                    random_state=config.RANDOM_SEED, 
+                    max_depth=15,
+                    min_samples_split=10,
+                    min_samples_leaf=4,
+                    n_jobs=-1
                 ),
                 'GradientBoostingRegressor': GradientBoostingRegressor(
-                    n_estimators=100, random_state=config.RANDOM_SEED, max_depth=5
+                    n_estimators=150, 
+                    random_state=config.RANDOM_SEED, 
+                    max_depth=5,
+                    learning_rate=0.05,
+                    min_samples_split=10,
+                    min_samples_leaf=4
                 )
             }
             
             # Train and evaluate each model
             for model_name, model in self.models.items():
+                # Use scaled data for LinearRegression, original for tree-based
+                if model_name == 'LinearRegression':
+                    X_train_use = self.X_train_scaled
+                    X_test_use = self.X_test_scaled
+                else:
+                    X_train_use = self.X_train
+                    X_test_use = self.X_test
+                
                 # Train
-                model.fit(self.X_train, self.y_train)
+                model.fit(X_train_use, self.y_train)
                 
                 # Predict on test set
-                y_pred = model.predict(self.X_test)
+                y_pred = model.predict(X_test_use)
                 
                 # Calculate metrics
                 mae = mean_absolute_error(self.y_test, y_pred)
@@ -133,7 +201,7 @@ class MLEngine:
                 
                 # Cross-validation score on training data
                 cv_scores = cross_val_score(
-                    model, self.X_train, self.y_train, 
+                    model, X_train_use, self.y_train, 
                     cv=min(5, len(self.X_train) // 2), 
                     scoring='neg_mean_squared_error'
                 )
@@ -146,7 +214,7 @@ class MLEngine:
                     'cv_rmse': cv_rmse
                 }
             
-            # Select best model based on RMSE
+            # Select best model based on RMSE (excluding baseline)
             best_model_name = min(
                 [m for m in self.evaluation_results.keys() if m != 'DummyRegressor'],
                 key=lambda x: self.evaluation_results[x]['rmse']
@@ -155,7 +223,7 @@ class MLEngine:
             self.best_model_name = best_model_name
             self.best_model = self.models[best_model_name]
             
-            return True, f"Successfully trained {len(self.models)} models. Best model: {best_model_name}"
+            return True, f"Successfully trained {len(self.models)} models. Best model: {best_model_name} (RMSE: {self.evaluation_results[best_model_name]['rmse']:.4f})"
         
         except Exception as e:
             return False, f"Error training models: {str(e)}"
@@ -174,21 +242,60 @@ class MLEngine:
             if self.best_model is None:
                 return False, "Model not trained. Call train_models() first.", None
             
-            # Create feature vector
-            features = {}
-            for feature in self.feature_columns:
-                if feature not in student_data:
-                    return False, f"Missing feature: {feature}", None
-                features[feature] = student_data[feature]
+            # Create feature vector with base features
+            base_features = {}
+            required_base = ['Attendance_Percentage', 'Study_Hours_Per_Day', 'Previous_CGPA',
+                           'Assignment_Score', 'Quiz_Score', 'Assessment_Score',
+                           'Midterm_Score', 'Final_Score', 'Department', 'Semester']
             
-            # Create DataFrame for prediction
-            X_pred = pd.DataFrame([features])
+            for feature in required_base:
+                if feature in student_data:
+                    base_features[feature] = student_data[feature]
+            
+            # Create DataFrame
+            X_pred = pd.DataFrame([base_features])
+            
+            # Feature engineering (same as in prepare_data)
+            score_columns = ['Assignment_Score', 'Quiz_Score', 'Assessment_Score', 
+                           'Midterm_Score', 'Final_Score']
+            available_scores = [col for col in score_columns if col in X_pred.columns]
+            
+            if len(available_scores) > 0:
+                X_pred['Average_Score'] = X_pred[available_scores].mean(axis=1)
+                
+                # Weighted average
+                if all(col in X_pred.columns for col in ['Midterm_Score', 'Final_Score']):
+                    weights = []
+                    if 'Assignment_Score' in X_pred.columns:
+                        weights.append(0.1)
+                    if 'Quiz_Score' in X_pred.columns:
+                        weights.append(0.1)
+                    if 'Assessment_Score' in X_pred.columns:
+                        weights.append(0.15)
+                    if 'Midterm_Score' in X_pred.columns:
+                        weights.append(0.25)
+                    if 'Final_Score' in X_pred.columns:
+                        weights.append(0.4)
+                    
+                    weight_sum = sum(weights)
+                    weights = [w/weight_sum for w in weights]
+                    
+                    weighted_scores = sum(X_pred[col].iloc[0] * w for col, w in zip(available_scores, weights))
+                    X_pred['Weighted_Score'] = weighted_scores
+            
+            # Performance change
+            if 'Previous_CGPA' in X_pred.columns and 'Average_Score' in X_pred.columns:
+                previous_percentage = (X_pred['Previous_CGPA'] / 4.0) * 100
+                X_pred['Performance_Change'] = X_pred['Average_Score'] - previous_percentage
+            
+            # Attendance-Study interaction
+            if 'Attendance_Percentage' in X_pred.columns and 'Study_Hours_Per_Day' in X_pred.columns:
+                X_pred['Attendance_Study_Ratio'] = X_pred['Attendance_Percentage'] / (X_pred['Study_Hours_Per_Day'] + 1)
             
             # Encode categorical features
             for cat_feature in config.CATEGORICAL_FEATURES:
                 if cat_feature in X_pred.columns:
                     if cat_feature in self.label_encoders:
-                        # Handle unknown categories
                         value = str(X_pred[cat_feature].iloc[0])
                         if value in self.label_encoders[cat_feature].classes_:
                             X_pred[cat_feature] = self.label_encoders[cat_feature].transform([value])
@@ -196,8 +303,21 @@ class MLEngine:
                             # Use most common class for unknown categories
                             X_pred[cat_feature] = 0
             
+            # Ensure all feature columns are present in the correct order
+            for col in self.feature_columns:
+                if col not in X_pred.columns:
+                    X_pred[col] = 0  # Default value for missing engineered features
+            
+            X_pred = X_pred[self.feature_columns]
+            
+            # Scale if needed (for LinearRegression)
+            if self.best_model_name == 'LinearRegression' and self.scaler is not None:
+                X_pred_use = self.scaler.transform(X_pred)
+            else:
+                X_pred_use = X_pred
+            
             # Predict
-            prediction = self.best_model.predict(X_pred)[0]
+            prediction = self.best_model.predict(X_pred_use)[0]
             
             # Clip to valid CGPA range
             prediction = np.clip(prediction, config.CGPA_MIN, config.CGPA_MAX)

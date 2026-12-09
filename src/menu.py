@@ -33,12 +33,7 @@ class Menu:
     
     def initialize_system(self) -> bool:
         """Initialize the system by loading and validating data"""
-        print("\n" + "=" * 70)
-        print("INITIALIZING SMARTSTUDENTML SYSTEM")
-        print("=" * 70)
-        
         # Load data
-        print("\nLoading dataset...")
         self.data_loader = DataLoader()
         success, message, df = self.data_loader.load_dataset()
         
@@ -46,10 +41,7 @@ class Menu:
             print(f"ERROR: {message}")
             return False
         
-        print(f"✓ {message}")
-        
         # Validate data
-        print("\nValidating dataset...")
         validator = DataValidator(df)
         results = validator.validate_all()
         
@@ -69,21 +61,14 @@ class Menu:
         
         # Use cleaned dataframe
         self.df = validator.get_cleaned_dataframe()
-        print(f"\n✓ Dataset validated: {len(self.df)} valid records")
         
         # Initialize modules
-        print("\nInitializing modules...")
         self.student_manager = StudentManager(self.df)
         self.performance_analyzer = PerformanceAnalyzer(self.df)
         self.ml_engine = MLEngine(self.df)
         self.risk_analyzer = RiskAnalyzer(self.df)
         self.visualizer = Visualizer(self.df)
         self.report_generator = ReportGenerator(self.df)
-        print("✓ All modules initialized")
-        
-        print("\n" + "=" * 70)
-        print("SYSTEM READY")
-        print("=" * 70)
         
         return True
     
@@ -92,34 +77,31 @@ class Menu:
         print("\n" + "=" * 70)
         print("SMARTSTUDENTML - MAIN MENU")
         print("=" * 70)
-        print("\n1.  View All Students")
-        print("2.  Search Student")
-        print("3.  Student Performance Analysis")
-        print("4.  Predict Student CGPA")
-        print("5.  Identify At-Risk Students")
-        print("6.  Department-Wise Analysis")
-        print("7.  Overall Academic Statistics")
-        print("8.  Data Visualization")
-        print("9.  Generate and Export Reports")
-        print("10. Exit")
+        print("\n1. View All Students")
+        print("2. Search Student")
+        print("3. Student Performance Analysis")
+        print("4. Predict Student CGPA")
+        print("5. Identify At-Risk Students")
+        print("6. Department-Wise Analysis")
+        print("7. Exit")
         print("\n" + "=" * 70)
     
     def get_menu_choice(self) -> Optional[int]:
         """Get and validate menu choice from user"""
         try:
-            choice = input("\nEnter your choice (1-10): ").strip()
+            choice = input("\nEnter your choice (1-7): ").strip()
             choice_int = int(choice)
-            if 1 <= choice_int <= 10:
+            if 1 <= choice_int <= 7:
                 return choice_int
             else:
-                print("⚠ Please enter a number between 1 and 10")
+                print("⚠ Please enter a number between 1 and 7")
                 return None
         except ValueError:
             print("⚠ Invalid input. Please enter a number.")
             return None
         except KeyboardInterrupt:
             print("\n\nExiting...")
-            return 10
+            return 7
     
     def pause(self):
         """Pause and wait for user input"""
@@ -168,7 +150,7 @@ class Menu:
         self.pause()
     
     def student_performance_analysis(self):
-        """Option 3: Student performance analysis"""
+        """Option 3: Student performance analysis with terminal graphs"""
         print("\n" + "=" * 70)
         print("STUDENT PERFORMANCE ANALYSIS")
         print("=" * 70)
@@ -188,6 +170,23 @@ class Menu:
         print(f"  Average CGPA: {attendance_analysis.get('medium_attendance_avg_cgpa', 0):.2f}")
         print(f"\nLow Attendance (<60%): {attendance_analysis.get('low_attendance_count', 0)} students")
         print(f"  Average CGPA: {attendance_analysis.get('low_attendance_avg_cgpa', 0):.2f}")
+        
+        # Terminal graphs
+        print("\n" + "=" * 70)
+        print("VISUALIZATIONS")
+        print("=" * 70)
+        
+        # CGPA distribution
+        print("\n[CGPA DISTRIBUTION]")
+        self.visualizer.plot_cgpa_distribution()
+        
+        # Attendance distribution
+        print("\n[ATTENDANCE DISTRIBUTION]")
+        self.visualizer.plot_attendance_distribution()
+        
+        # Score comparison
+        print("\n[SCORE COMPARISON ACROSS ASSESSMENTS]")
+        self.visualizer.plot_score_comparison()
         
         self.pause()
     
@@ -281,13 +280,26 @@ class Menu:
         self.pause()
     
     def identify_at_risk_students(self):
-        """Option 5: Identify at-risk students"""
+        """Option 5: Identify at-risk students with terminal graphs"""
         print("\n" + "=" * 70)
         print("IDENTIFY AT-RISK STUDENTS")
         print("=" * 70)
         
         at_risk = self.risk_analyzer.identify_at_risk_students()
         print(self.risk_analyzer.display_at_risk_students(at_risk, max_rows=30))
+        
+        # Terminal graphs for risk distribution
+        print("\n" + "=" * 70)
+        print("RISK DISTRIBUTION VISUALIZATIONS")
+        print("=" * 70)
+        
+        # Risk level distribution
+        print("\n[STUDENTS BY RISK LEVEL]")
+        self.visualizer.plot_risk_distribution(at_risk)
+        
+        # At-risk vs normal comparison
+        print("\n[AT-RISK VS NORMAL STUDENTS]")
+        self.visualizer.plot_at_risk_comparison(at_risk)
         
         # Option to view detailed analysis
         if len(at_risk) > 0:
@@ -300,7 +312,7 @@ class Menu:
         self.pause()
     
     def department_analysis(self):
-        """Option 6: Department-wise analysis"""
+        """Option 6: Department-wise analysis with terminal graphs"""
         print("\n" + "=" * 70)
         print("DEPARTMENT-WISE ANALYSIS")
         print("=" * 70)
@@ -308,108 +320,35 @@ class Menu:
         dept_stats = self.performance_analyzer.get_department_statistics()
         print(self.performance_analyzer.display_department_statistics(dept_stats))
         
-        self.pause()
-    
-    def overall_statistics(self):
-        """Option 7: Overall academic statistics"""
-        self.student_performance_analysis()
-    
-    def data_visualization(self):
-        """Option 8: Data visualization"""
+        # Terminal graphs for department comparison
         print("\n" + "=" * 70)
-        print("DATA VISUALIZATION")
+        print("DEPARTMENT COMPARISON VISUALIZATIONS")
         print("=" * 70)
         
-        print("\nGenerating visualizations...")
-        results = self.visualizer.generate_all_visualizations()
+        # Average CGPA by department
+        print("\n[AVERAGE CGPA BY DEPARTMENT]")
+        self.visualizer.plot_department_cgpa(dept_stats)
         
-        success_count = sum(1 for r in results.values() if r['success'])
-        print(f"\n✓ Successfully generated {success_count} visualization(s)")
-        print(f"✓ Charts saved in: {config.VISUALIZATIONS_DIR}")
+        # Average attendance by department
+        print("\n[AVERAGE ATTENDANCE BY DEPARTMENT]")
+        self.visualizer.plot_department_attendance(dept_stats)
         
-        self.pause()
-    
-    def generate_reports(self):
-        """Option 9: Generate and export reports"""
-        print("\n" + "=" * 70)
-        print("GENERATE AND EXPORT REPORTS")
-        print("=" * 70)
+        # Score comparison by department
+        print("\n[AVERAGE ASSIGNMENT SCORE BY DEPARTMENT]")
+        self.visualizer.plot_department_scores(dept_stats, 'Assignment_Score')
         
-        print("\n1. Overall Academic Report")
-        print("2. At-Risk Students Report")
-        print("3. Department-Wise Report")
-        print("4. All Students List")
-        print("5. ML Model Evaluation Report")
-        print("6. Generate All Reports")
-        print("7. Back to Main Menu")
+        print("\n[AVERAGE QUIZ SCORE BY DEPARTMENT]")
+        self.visualizer.plot_department_scores(dept_stats, 'Quiz_Score')
         
-        try:
-            choice = int(input("\nEnter your choice (1-7): ").strip())
-            
-            if choice == 1:
-                stats = self.performance_analyzer.calculate_overall_statistics()
-                success, msg, path = self.report_generator.export_overall_report(stats)
-                print(f"\n{msg}")
-            
-            elif choice == 2:
-                at_risk = self.risk_analyzer.identify_at_risk_students()
-                success, msg, path = self.report_generator.export_at_risk_report(at_risk)
-                print(f"\n{msg}")
-            
-            elif choice == 3:
-                dept_stats = self.performance_analyzer.get_department_statistics()
-                success, msg, path = self.report_generator.export_department_report(dept_stats)
-                print(f"\n{msg}")
-            
-            elif choice == 4:
-                success, msg, path = self.report_generator.export_student_list(self.df)
-                print(f"\n{msg}")
-            
-            elif choice == 5:
-                if not self.ml_trained:
-                    print("\nTraining ML models first...")
-                    self.ml_engine.prepare_data()
-                    self.ml_engine.train_models()
-                    self.ml_trained = True
-                
-                report_text = self.ml_engine.get_evaluation_report()
-                success, msg, path = self.report_generator.export_ml_evaluation_report(report_text)
-                print(f"\n{msg}")
-            
-            elif choice == 6:
-                print("\nGenerating all reports...")
-                # Overall
-                stats = self.performance_analyzer.calculate_overall_statistics()
-                self.report_generator.export_overall_report(stats)
-                # At-risk
-                at_risk = self.risk_analyzer.identify_at_risk_students()
-                self.report_generator.export_at_risk_report(at_risk)
-                # Department
-                dept_stats = self.performance_analyzer.get_department_statistics()
-                self.report_generator.export_department_report(dept_stats)
-                # Students
-                self.report_generator.export_student_list(self.df)
-                # ML
-                if not self.ml_trained:
-                    self.ml_engine.prepare_data()
-                    self.ml_engine.train_models()
-                    self.ml_trained = True
-                report_text = self.ml_engine.get_evaluation_report()
-                self.report_generator.export_ml_evaluation_report(report_text)
-                
-                print(f"\n✓ All reports generated successfully")
-                print(f"✓ Reports saved in: {config.REPORTS_DIR}")
-            
-            elif choice == 7:
-                return
-            
-            else:
-                print("⚠ Invalid choice")
+        print("\n[AVERAGE MIDTERM SCORE BY DEPARTMENT]")
+        self.visualizer.plot_department_scores(dept_stats, 'Midterm_Score')
         
-        except ValueError:
-            print("⚠ Invalid input")
-        except Exception as e:
-            print(f"⚠ Error: {str(e)}")
+        print("\n[AVERAGE FINAL SCORE BY DEPARTMENT]")
+        self.visualizer.plot_department_scores(dept_stats, 'Final_Score')
+        
+        # Student count by department
+        print("\n[NUMBER OF STUDENTS BY DEPARTMENT]")
+        self.visualizer.plot_department_student_count(dept_stats)
         
         self.pause()
     
@@ -447,12 +386,6 @@ class Menu:
             elif choice == 6:
                 self.department_analysis()
             elif choice == 7:
-                self.overall_statistics()
-            elif choice == 8:
-                self.data_visualization()
-            elif choice == 9:
-                self.generate_reports()
-            elif choice == 10:
                 print("\n" + "=" * 70)
                 print("Thank you for using SmartStudentML!")
                 print("=" * 70 + "\n")
